@@ -1,0 +1,93 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+
+env:
+  IMAGE: ghcr.io/graylee0128/gitops-demo-app
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.22"
+          cache: true
+      - run: go vet ./...
+      - run: go test ./... -v -cover
+
+  build-push:
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: ${{ env.IMAGE }}:${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  scan-image:
+    needs: build-push
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trivy vulnerability scan
+        uses: aquasecurity/trivy-action@0.24.0
+        with:
+          image-ref: ${{ env.IMAGE }}:${{ github.sha }}
+          severity: CRITICAL,HIGH
+          # 先觀察不擋 CI；確認掃描結果乾淨後再改成 exit-code: '1' 讓它真的擋人
+          exit-code: "0"
+
+  # 跨 repo 更新 GitOps Repo 的 image tag，觸發 ArgoCD 同步。
+  # 需要手動建立 fine-grained PAT（只授 gitops-demo-config 的 contents:write）
+  # 存成本 repo 的 secret：GITOPS_PAT。GITHUB_TOKEN 天生無法寫入別的 repo，
+  # 這是 GitHub 的安全設計，不是設定錯誤。
+  bump-manifest:
+    needs: build-push
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout GitOps config repo
+        uses: actions/checkout@v4
+        with:
+          repository: Graylee0128/gitops-demo-config
+          ref: main
+          token: ${{ secrets.GITOPS_PAT }}
+          path: gitops-config
+
+      - name: Install kustomize
+        uses: imranismail/setup-kustomize@v2
+
+      - name: Bump image tag in prod overlay
+        working-directory: gitops-config/overlays/prod
+        run: kustomize edit set image ${{ env.IMAGE }}=${{ env.IMAGE }}:${{ github.sha }}
+
+      - name: Commit and push
+        working-directory: gitops-config
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add overlays/prod/kustomization.yaml
+          if git diff --cached --quiet; then
+            echo "no manifest change, skipping commit"
+            exit 0
+          fi
+          git commit -m "chore: bump gitops-demo-app to ${{ github.sha }} [skip ci]"
+          git push origin main
