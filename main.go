@@ -1,4 +1,4 @@
-// Command gitops-demo-app is the sample workload for the securities-firm
+// Command devops-app is the sample workload for the securities-firm
 // DevOps take-home test: a minimal HTTP service whose only job is to expose
 // three deliberately distinct health endpoints so the Deployment's three
 // Kubernetes probes each have real, separate semantics to check.
@@ -78,7 +78,7 @@ func (a *app) runStartupDelay(delay time.Duration) {
 
 func (a *app) handleRoot(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
-		"service":  "gitops-demo-app",
+		"service":  "devops-app",
 		"version":  a.version,
 		"git_sha":  a.gitSHA,
 		"hostname": a.hostname,

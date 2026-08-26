@@ -5,7 +5,7 @@ on:
     branches: [main]
 
 env:
-  IMAGE: ghcr.io/graylee0128/gitops-demo-app
+  IMAGE: ghcr.io/graylee0128/devops-app
 
 jobs:
   test:
@@ -57,7 +57,7 @@ jobs:
           exit-code: "0"
 
   # 跨 repo 更新 GitOps Repo 的 image tag，觸發 ArgoCD 同步。
-  # 需要手動建立 fine-grained PAT（只授 gitops-demo-config 的 contents:write）
+  # 需要手動建立 fine-grained PAT（只授 devops-config 的 contents:write）
   # 存成本 repo 的 secret：GITOPS_PAT。GITHUB_TOKEN 天生無法寫入別的 repo，
   # 這是 GitHub 的安全設計，不是設定錯誤。
   bump-manifest:
@@ -67,7 +67,7 @@ jobs:
       - name: Checkout GitOps config repo
         uses: actions/checkout@v4
         with:
-          repository: Graylee0128/gitops-demo-config
+          repository: Graylee0128/devops-config
           ref: main
           token: ${{ secrets.GITOPS_PAT }}
           path: gitops-config
@@ -89,5 +89,5 @@ jobs:
             echo "no manifest change, skipping commit"
             exit 0
           fi
-          git commit -m "chore: bump gitops-demo-app to ${{ github.sha }} [skip ci]"
+          git commit -m "chore: bump devops-app to ${{ github.sha }} [skip ci]"
           git push origin main
